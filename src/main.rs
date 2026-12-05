@@ -1,12 +1,12 @@
-//! streak: appends today's entry to the monthly Rust log and commits it.
+//! rust-notes: appends today's entry to the monthly Rust notes log and commits it.
 //!
-//! Usage: streak [--dry-run] [--force] [--if-empty] [--count N] [--note "text"]
+//! Usage: rust-notes [--dry-run] [--force] [--if-empty] [--count N] [--note "text"]
 //!
-//! Env:
-//!   STREAK_NOTE   note to log (OpenClaw passes this through workflow_dispatch)
-//!   STREAK_MAX    daily cap on commits, default 5
-//!   STREAK_COUNT  number of commits to make in this invocation, default 1
-//!   STREAK_DATE   override the date as YYYY-MM-DD (testing)
+//! Env (legacy `STREAK_*` names are also accepted as fallbacks):
+//!   RUST_NOTES_NOTE   note to log (passed through workflow_dispatch)
+//!   RUST_NOTES_MAX    daily cap on commits, default 5
+//!   RUST_NOTES_COUNT  number of commits to make in this invocation, default 1
+//!   RUST_NOTES_DATE   override the date as YYYY-MM-DD (testing)
 
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -102,13 +102,20 @@ fn daily_target() -> u64 {
     DEFAULT_DAILY_TARGET
 }
 
+fn env_var_with_fallback(primary: &str, legacy: &str) -> Option<String> {
+    env::var(primary)
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var(legacy).ok().filter(|v| !v.is_empty()))
+}
+
 fn git(args: &[&str]) {
     let status = Command::new("git").args(args).status().unwrap_or_else(|e| {
-        eprintln!("streak: failed to run git: {e}");
+        eprintln!("rust-notes: failed to run git: {e}");
         exit(1);
     });
     if !status.success() {
-        eprintln!("streak: git {} failed", args.join(" "));
+        eprintln!("rust-notes: git {} failed", args.join(" "));
         exit(1);
     }
 }
@@ -127,23 +134,24 @@ fn main() {
         .and_then(|i| args.get(i + 1))
         .and_then(|v| v.parse::<u64>().ok());
 
-    let date = match env::var("STREAK_DATE") {
-        Ok(s) => Date::parse(&s).unwrap_or_else(|| {
-            eprintln!("streak: bad STREAK_DATE {s:?}, want YYYY-MM-DD");
+    let date = match env_var_with_fallback("RUST_NOTES_DATE", "STREAK_DATE") {
+        Some(s) => Date::parse(&s).unwrap_or_else(|| {
+            eprintln!("rust-notes: bad RUST_NOTES_DATE {s:?}, want YYYY-MM-DD");
             exit(2);
         }),
-        Err(_) => Date::today_utc(),
+        None => Date::today_utc(),
     };
-    let max: u64 = env::var("STREAK_MAX")
-        .ok()
+    let max: u64 = env_var_with_fallback("RUST_NOTES_MAX", "STREAK_MAX")
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(daily_target);
     let count: u64 = arg_count
-        .or_else(|| env::var("STREAK_COUNT").ok().and_then(|v| v.parse().ok()))
+        .or_else(|| {
+            env_var_with_fallback("RUST_NOTES_COUNT", "STREAK_COUNT").and_then(|v| v.parse().ok())
+        })
         .unwrap_or(1)
         .max(1);
     let note = arg_note
-        .or_else(|| env::var("STREAK_NOTE").ok())
+        .or_else(|| env_var_with_fallback("RUST_NOTES_NOTE", "STREAK_NOTE"))
         .map(|n| n.trim().replace('\n', " "))
         .filter(|n| !n.is_empty());
 
@@ -155,14 +163,14 @@ fn main() {
 
     if if_empty && done > 0 && !force {
         println!(
-            "streak: {} already has {done} commit(s), fallback not needed",
+            "rust-notes: {} already has {done} commit(s), fallback not needed",
             date.iso()
         );
         return;
     }
     if done >= max && !force {
         println!(
-            "streak: {} hit the daily cap of {max}, nothing to do",
+            "rust-notes: {} hit the daily cap of {max}, nothing to do",
             date.iso()
         );
         return;
@@ -180,7 +188,7 @@ fn main() {
         let body = if done == 0 {
             let mut s = if is_first_for_file {
                 is_first_for_file = false;
-                format!("# Rust log {}\n", date.month())
+                format!("# Rust notes {}\n", date.month())
             } else {
                 String::new()
             };
@@ -196,7 +204,7 @@ fn main() {
             }
         };
 
-        println!("streak: {} commit #{i}", date.iso());
+        println!("rust-notes: {} commit #{i}", date.iso());
         if dry_run {
             print!("{body}");
             done += 1;
@@ -213,7 +221,7 @@ fn main() {
         drop(f);
 
         git(&["add", &path]);
-        git(&["commit", "-q", "-m", &format!("log: {} #{i}", date.iso())]);
+        git(&["commit", "-q", "-m", &format!("notes: {} #{i}", date.iso())]);
         done += 1;
     }
 }
@@ -256,7 +264,7 @@ mod tests {
 
     #[test]
     fn counts_commits_per_day() {
-        let log = "# Rust log 2026-11\n\n## 2026-11-07\n\n- tip: x\n- checkpoint 2\n\n## 2026-11-08\n\n- tip: y\n- checkpoint 2: hi\n- checkpoint 3\n";
+        let log = "# Rust notes 2026-11\n\n## 2026-11-07\n\n- tip: x\n- checkpoint 2\n\n## 2026-11-08\n\n- tip: y\n- checkpoint 2: hi\n- checkpoint 3\n";
         assert_eq!(day_count(log, "## 2026-11-07"), 2);
         assert_eq!(day_count(log, "## 2026-11-08"), 3);
         assert_eq!(day_count(log, "## 2026-11-09"), 0);
@@ -270,7 +278,7 @@ mod tests {
 
     #[test]
     fn counts_5_commits_in_a_day() {
-        let mut log = String::from("# Rust log 2026-11\n\n## 2026-11-20\n\n- tip: x\n");
+        let mut log = String::from("# Rust notes 2026-11\n\n## 2026-11-20\n\n- tip: x\n");
         for i in 2..=5 {
             log.push_str(&format!("- checkpoint {i}\n"));
         }

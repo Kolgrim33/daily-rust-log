@@ -1,14 +1,15 @@
 #!/usr/bin/env sh
 # Run by OpenClaw every 10 minutes. On the first run of each day it picks
 # 5 random times between 08:00 and 22:59 (local). Each time a picked slot
-# passes, it dispatches the streak workflow for 1200 commits (6000/day total).
+# passes, it dispatches the rust-notes workflow for 1 commit (5/day total).
 #
 #   trigger.sh                    normal (scheduled) mode
-#   trigger.sh --now [note] [n]   dispatch immediately (n defaults to 0 = top up to 6000)
+#   trigger.sh --now [note] [n]   dispatch immediately (n defaults to 0 = top up to 5)
 #   trigger.sh --show             print today's plan
 set -eu
-REPO="Kolgrim33/daily-rust-log"
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/streak"
+REPO="Kolgrim33/rust-notes"
+WORKFLOW="rust-notes.yml"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/rust-notes"
 TODAY=$(date +%F)
 PLAN="$STATE/$TODAY.plan"
 DONE="$STATE/$TODAY.done"
@@ -17,8 +18,8 @@ mkdir -p "$STATE"
 rand() { od -An -N2 -tu2 /dev/urandom | tr -d ' '; }   # 0..65535
 
 dispatch() {
-  gh workflow run streak.yml -R "$REPO" -f note="${1:-}" -f count="${2:-1200}"
-  echo "dispatched streak.yml on $REPO (count=${2:-1200})"
+  gh workflow run "$WORKFLOW" -R "$REPO" -f note="${1:-}" -f count="${2:-1}"
+  echo "dispatched $WORKFLOW on $REPO (count=${2:-1})"
 }
 
 if [ "${1:-}" = "--now" ]; then dispatch "${2:-manual}" "${3:-0}"; exit 0; fi
@@ -47,5 +48,5 @@ if [ "$due" -le "$done_n" ]; then
   exit 0
 fi
 
-dispatch "random slot $((done_n + 1)) at $(date +%H:%M)" 1200
+dispatch "random slot $((done_n + 1)) at $(date +%H:%M)" 1
 echo $((done_n + 1)) > "$DONE"

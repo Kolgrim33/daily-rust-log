@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "streak"
+name = "rust-notes"
 version = "0.1.0"

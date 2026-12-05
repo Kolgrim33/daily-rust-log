@@ -1,4 +1,4 @@
-name: streak
+name: rust-notes
 
 on:
   # OpenClaw or manual dispatch (see openclaw/ in README).
@@ -26,7 +26,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: streak
+  group: rust-notes
   cancel-in-progress: false
 
 jobs:
@@ -50,9 +50,9 @@ jobs:
           git config user.name "Kolgrim33"
           git config user.email "252664188+Kolgrim33@users.noreply.github.com"
 
-      - name: Write log, commit, and push in batches
+      - name: Write notes, commit, and push
         env:
-          STREAK_NOTE: ${{ github.event.inputs.note }}
+          RUST_NOTES_NOTE: ${{ github.event.inputs.note }}
           INPUT_COUNT: ${{ github.event.inputs.count }}
           INPUT_FORCE: ${{ github.event.inputs.force }}
         run: |
@@ -82,14 +82,14 @@ jobs:
           while [ "$REMAINING" -gt 0 ]; do
             STEP=$(( REMAINING < BATCH ? REMAINING : BATCH ))
             BEFORE=$(git rev-parse HEAD)
-            ./target/release/streak $FORCE_FLAG --count "$STEP"
+            ./target/release/rust-notes $FORCE_FLAG --count "$STEP"
             AFTER=$(git rev-parse HEAD)
             if [ "$BEFORE" = "$AFTER" ]; then
               break
             fi
             git pull --rebase origin main
             git push origin HEAD:main
-            STREAK_NOTE=""
+            RUST_NOTES_NOTE=""
             REMAINING=$(( REMAINING - STEP ))
             if [ "$REMAINING" -gt 0 ]; then
               sleep 1
